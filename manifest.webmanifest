@@ -1,0 +1,29 @@
+{
+ "name": "延焼シミュレーション（試作）",
+ "short_name": "延焼シミュ",
+ "description": "図上訓練・教育用。端末に入れた地図データだけで計算する。通信せずに動く。",
+ "lang": "ja",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#eef1f3",
+ "theme_color": "#1c5d99",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

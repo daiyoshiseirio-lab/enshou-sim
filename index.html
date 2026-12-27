@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>延焼シミュレーション（試作）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1c5d99">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="延焼シミュ">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root{--ink:#1d2329;--sub:#59636d;--line:#d5dade;--bg:#eef1f3;--go:#1c5d99}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 "BIZ UDPGothic","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh}
+#map{position:relative;overflow:hidden;min-height:0}
+canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#hint{position:absolute;left:12px;top:12px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;max-width:calc(100% - 100px)}
+#wind{position:absolute;right:12px;top:12px;width:76px;background:#fff;border:1px solid var(--line);border-radius:6px;text-align:center;font-size:13px;padding:4px}
+aside{background:#fff;border-left:1px solid var(--line);padding:14px 16px;overflow:auto}
+h1{font-size:17px;margin:0 0 2px}h2{font-size:14px;margin:16px 0 6px;border-top:1px solid var(--line);padding-top:10px}
+p{margin:4px 0}.s{font-size:13px;color:var(--sub)}
+.warn{font-size:13px;background:#fff4d6;border-radius:6px;padding:6px 10px;margin:8px 0}
+button,select{font:inherit;border:1px solid #aab3bb;background:#fff;border-radius:6px;padding:5px 10px;min-height:36px;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7fb2e0}
+button.on{background:var(--go);color:#fff;border-color:var(--go)}
+.r{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
+input[type=range]{width:100%}
+#clock{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td{padding:3px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:700}
+.k{display:inline-block;width:14px;height:14px;border:1px solid #555;margin-right:6px;vertical-align:-2px}
+details{margin-top:8px;font-size:13px}summary{cursor:pointer;font-weight:700}
+[hidden]{display:none!important}
+#city{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#cmap{position:relative;overflow:hidden;min-height:0}#cc{cursor:grab}#cc.d{cursor:grabbing}
+#mz{position:absolute;right:12px;top:112px;display:flex;flex-direction:column;gap:6px}#mz button{width:44px;height:44px;font-size:20px;padding:0}#mz #ma{font-size:13px}
+#zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}#zoom button{width:44px;height:44px;font-size:20px;padding:0}
+#city input[type=text]{font:inherit;width:100%;min-height:40px;border:1px solid #aab3bb;border-radius:6px;padding:5px 10px}
+#go{width:100%;min-height:46px;font-weight:700;background:var(--go);color:#fff;border-color:var(--go)}#go:disabled{opacity:.45;cursor:default}
+@media(max-width:800px){#city{display:block;overflow:auto}#cmap,#map{position:sticky;top:0;z-index:2;height:56vh;height:56dvh;border-bottom:1px solid var(--line)}#city input[type=text],select{font-size:16px}button{min-height:42px}input[type=range]{min-height:36px}aside{padding-bottom:calc(24px + env(safe-area-inset-bottom))}body{display:block;height:auto}aside{border:0;overflow:visible}}
+#ld{position:fixed;inset:0;z-index:9;background:var(--bg);overflow:auto;padding:20px 16px}#ld>div{max-width:520px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.pick{display:block;text-align:center;font-weight:700;background:var(--go);color:#fff;border-radius:6px;padding:12px;margin:12px 0;cursor:pointer}.pick:focus-within{outline:3px solid #7fb2e0}.pick input{position:absolute;opacity:0;width:1px;height:1px}
+</style></head><body>
+<div id="ld"><div><h1>延焼シミュレーション（試作）</h1><p id="ls">読み込んでいます…</p>
+<div id="lf" hidden><p>「延焼シミュレーション_地図データ_….json」を選んでください。</p>
+<label class="pick">地図データを選ぶ<input type="file" id="li" accept=".json,application/json"></label>
+<p class="s">地図データは、この端末のアプリの中にだけ保存します。ネットには送りません。一度入れれば、次からは電波がなくても使えます。</p></div>
+<button id="lb" hidden>やめて戻る</button>
+<p class="warn">図上訓練・教育用の目安です。実際の火災の予測や、特定の家の危険度の判定には使えません。</p></div></div>
+<div id="city" hidden><div id="cmap"><canvas id="cc"></canvas><div id="zoom"><button id="zi" aria-label="大きくする">＋</button><button id="zo" aria-label="小さくする">－</button></div></div>
+<aside><h1>計算する範囲を選ぶ</h1><p class="s"><span id="cplace"></span>。通信は使いません。</p>
+<p class="warn">図上訓練・教育用の目安です。実際の火災の予測や、特定の家の危険度の判定には使えません。</p>
+<h2>1. 場所を決める</h2><label for="q" style="display:block">町名で探す</label><input type="text" id="q" list="ql" placeholder="町名を入れる" autocomplete="off" enterkeyhint="search"><datalist id="ql"></datalist><p class="s" id="qm"></p>
+<p>地図を押した所が、範囲の中心になります。</p><p class="s">動かす：なぞる　／　拡大・縮小：ホイールか2本指、＋－</p>
+<h2>2. 広さを決める</h2><label>1辺<select id="sz"><option value="300">300m</option><option value="500" selected>500m</option><option value="700">700m</option></select></label>
+<h2>3. 始める</h2><p id="cn"></p><button id="go" disabled>この範囲で計算する</button><button id="back" hidden style="width:100%;margin-top:8px">選ばずに、いまの範囲に戻る</button>
+<h2>色</h2><div class="s"><div><span class="k" style="background:#e3c48a"></span>普通建物（木造とみなす）</div><div><span class="k" style="background:#7fa0ba"></span>堅ろう建物（燃え移らないとみなす）</div></div>
+<p class="s">市の境から外へ300mまでの建物も入っています。</p>
+<h2>地図データ</h2><div class="r"><button id="dx">入れ替える</button><button id="dd">この端末から消す</button></div></aside></div>
+<div id="map"><canvas id="c"></canvas><div id="hint"></div>
+<div id="wind"><svg viewBox="-20 -20 40 40" width="44" height="44"><g id="arrow"><path d="M0-16V12M-7 5 0 14 7 5" fill="none" stroke="#1c5d99" stroke-width="4"/></g></svg><div id="wtxt"></div></div><div id="mz"><button id="mi" aria-label="大きくする">＋</button><button id="mo" aria-label="小さくする">－</button><button id="ma" aria-label="範囲の全体を見る">全体</button></div></div>
+<aside>
+<h1>延焼シミュレーション（試作）</h1><p class="s"><span id="place"></span>。上が北。</p><button id="re" hidden>範囲を選び直す</button>
+<p class="warn">図上訓練・教育用の目安です。実際の火災の予測や、特定の家の危険度の判定には使えません。</p>
+<div id="clock"></div><input type="range" id="t" min="0" max="360" step="1" value="0" aria-label="経過時間">
+<div class="r"><button id="play">再生</button><button id="b10">＋10分</button><button id="zero">0分に戻す</button></div>
+<h2>地図を押したときの動き</h2>
+<div class="r"><button data-m="fire">出火点を決める</button><button data-m="line">阻止線を引く</button><button data-m="spot">飛び火を足す</button><button data-m="fix">建物の構造を直す</button></div>
+<div id="fixbox" hidden><p class="s">建物を押すと、木造と耐火（燃え移らない）が切り替わります。もう一度押すと元に戻ります。直した建物は紫の枠です。</p><p id="fixn"></p>
+<div class="r"><button id="fsave">ファイルに保存</button><button id="fload">ファイルから読む</button><button id="fclr">直しを全部消す</button><input type="file" id="ffile" accept=".json,application/json" hidden></div>
+<p class="s">直しはこのブラウザにも自動で残ります。別のパソコンで使うときや控えには、ファイルに保存してください。</p></div>
+<div class="r"><button id="undo">1つ取り消す</button><button id="clear">阻止線・飛び火を全部消す</button></div>
+<p class="s">拡大・縮小：ホイールか2本指、＋－。拡大中は、なぞると地図が動きます（阻止線を引くときは2本指で動かす）。</p>
+<h2>この時点の状況</h2><table id="st2"></table><p id="edge" class="warn" hidden>火が範囲の端に近づきました。この先は外の建物がないため、実際より小さく出ます。</p>
+<h2>条件</h2>
+<label>風向<select id="wd"></select></label><label>風速<select id="ws"></select></label>
+<label>風の効き方<select id="gu"><option value="t" selected>弱め（東消系）</option><option value="h">強め（浜田式なみ）</option></select></label>
+<label>燃え落ちるまで<select id="bo"><option value="40">40分</option><option value="60" selected>60分</option><option value="90">90分</option></select></label>
+<label>木造の種類<select id="wt"><option value="b" selected>防火木造とみなす</option><option value="h">裸木造とみなす</option></select></label>
+<label class="kz">鉄骨・軽量鉄骨<select id="st"><option value="b" selected>燃え移る（安全側）</option><option value="r">燃え移らない</option></select></label>
+<label class="kz">構造が不明の建物<select id="un"><option value="b" selected>木造とみなす※</option><option value="r">燃え移らない</option></select></label>
+<p class="s kz">※高さ12m以上か300㎡以上は耐火とみなす</p><p class="s fz">この地区の地図データは構造を「普通建物」と「堅ろう建物」にしか分けていません。普通建物はすべて2階建の木造とみなすので、低い鉄骨・コンクリートの建物も燃える計算です。堅ろう建物（3階以上の鉄筋コンクリートなど）は燃え移らないとみなします。違う建物は「建物の構造を直す」で直せます。</p>
+<h2>色</h2><div id="leg" class="s"></div>
+<details><summary>計算のしかたと限界</summary>
+<p>建物の中心→外壁→隣の外壁→隣の中心の順に燃え進む時間を足し、いちばん早い経路で広がります（消防研究センターが公表した手順に沿う）。</p>
+<p>・建物の中：裸木造 0.87m/分、防火木造 0.71m/分（東京消防庁 1989年の解説）<br>・隣の壁への着火時間：1階建 1.677e<sup>0.510d</sup>・1.957e<sup>0.510d</sup>分、2階建 1.523e<sup>0.363d</sup>・1.778e<sup>0.363d</sup>分（前が裸木造、後が防火造。dは隣棟間隔m。糸井川 1997年）<br>・風上は1.36倍、風横は1.18倍の時間（同）。間の角度はなめらかにつないだ<br>・風速：着火時間を（0.048×風速＋0.822）で割る（1997年の式として紹介されている係数。原典は未確認）<br>・「強め」を選ぶと、上の風の補正の代わりに浜田式の係数（風下 1＋0.1v＋0.007v²、風横 1＋0.005v²、風上 1＋0.002v²。藤田 1975年による）で、建物の中も含めて速くする</p>
+<p><b>別々の資料の式を組み合わせた、この試作だけの計算です。</b>東京消防庁や消防研究センターのソフトと同じ結果にはなりません。</p>
+<p>入れていないもの：飛び火の自動計算、地形、放水による冷却、開口部、塀・樹木・車、倒壊、耐火建物の中の延焼。阻止線は「引いた時刻から、そこを越える延焼が完全に止まる」と仮定しています。</p></details>
+<p class="s">出典：<span id="src"></span></p>
+</aside>
+<script>
+"use strict";
+function start(DATA){
+/* ===== 計算（画面に依存しない） ===== */
+const SIM=(()=>{
+ const centroid=p=>{let a=0,x=0,y=0;for(let i=0;i<p.length;i++){const[q,r]=p[i],[s,t]=p[(i+1)%p.length],k=q*t-s*r;a+=k;x+=(q+s)*k;y+=(r+t)*k}
+  return Math.abs(a)<1e-6?{c:p[0],A:0}:{c:[x/(3*a),y/(3*a)],A:Math.abs(a/2)}};
+ const inside=(x,y,p)=>{let r=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)r=!r}return r};
+ const walls=(p,s)=>{const o=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/s));for(let k=0;k<n;k++)o.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}return o};
+ const cross=(a,b,c,d)=>{const f=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return f(a,b,c)*f(a,b,d)<0&&f(c,d,a)*f(c,d,b)<0};
+ const gapT=(d,fl,hada)=>fl<2?(hada?1.677:1.957)*Math.exp(.510*d):(hada?1.523:1.778)*Math.exp(.363*d);
+ const VI={h:.87,b:.71},DMAX=15;
+ const windR=u=>.048*u+.822;
+ /* 浜田式の風の補正。cs＝風下向きを1とする向きの余弦。間の角度は楕円でつなぐ（藤田 1975年の考え方） */
+ const hamada=(u,cs)=>Math.hypot((cs>=0?1+.1*u+.007*u*u:1+.002*u*u)*cs,(1+.005*u*u)*Math.sqrt(Math.max(0,1-cs*cs)));
+ /* 建物の準備 */
+ function prep(raw){return raw.map((r,i)=>{const{c,A}=centroid(r.p),xs=r.p.map(q=>q[0]),ys=r.p.map(q=>q[1]);
+  return{i,p:r.p,s:r.s,h:r.h,c,A,fl:r.h>0&&r.h<4.5?1:2,w:walls(r.p,1),bb:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}})}
+ const bbd=(a,b)=>Math.hypot(Math.max(0,a[0]-b[2],b[0]-a[2]),Math.max(0,a[1]-b[3],b[1]-a[3]));
+ /* 無風での最短経路を建物の組ごとに先に求める（防火木造の速度で経路を選ぶ） */
+ function routes(B){const E=B.map(()=>[]);for(const a of B)routeOf(B,E,a);return E}
+ function routeOf(B,E,a){{const near=B.filter(b=>b!==a&&bbd(a.bb,b.bb)<=DMAX);
+   for(const b of near){if(b.i<a.i)continue;
+    for(const[f,g]of[[a,b],[b,a]]){const L=[];
+     for(const p of f.w){const l1=Math.hypot(p[0]-f.c[0],p[1]-f.c[1])/VI.b;for(const q of g.w){const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<=DMAX)L.push([l1+gapT(d,f.fl,false)+Math.hypot(q[0]-g.c[0],q[1]-g.c[1])/VI.b,p,q,d])}}
+     L.sort((x,y)=>x[0]-y[0]);
+     /* 間に別の建物がある経路は遮られるとして使わない */
+     for(let k=0,n=0;k<L.length&&n<60;k+=k<20?1:Math.ceil(L.length/60),n++){const[,p,q,d]=L[k];let ok=true;
+      if(d>.6)for(const o of near){if(o===g||bbd([Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1])],o.bb)>0)continue;
+       for(let s=.25;s<d-.2&&ok;s+=.4)if(inside(p[0]+(q[0]-p[0])*s/d,p[1]+(q[1]-p[1])*s/d,o.p))ok=false;if(!ok)break}
+      if(ok){const v=d>.3?[q[0]-p[0],q[1]-p[1]]:[g.c[0]-f.c[0],g.c[1]-f.c[1]],m=Math.hypot(...v)||1;
+       E[f.i].push({j:g.i,p,q,d,l1:Math.hypot(p[0]-f.c[0],p[1]-f.c[1]),l3:Math.hypot(q[0]-g.c[0],q[1]-g.c[1]),u:[v[0]/m,v[1]/m]});break}}
+    }}}}
+ /* b.fix：人が直した構造（w 木造／r 耐火）。地図データや条件の選択より優先する */
+ function kind(b,o){if(b.fix)return b.fix==='r'?'r':o.wood;if(b.s==='R'||b.s==='K')return'r';if(b.s==='W'||b.s==='F')return o.wood;if(b.s==='S')return o.steel==='r'?'r':o.wood;
+  return o.unknown==='r'||b.h>=12||b.A>=300?'r':o.wood}
+ /* o:{gust:'t'東消 or 'h'浜田,wood,steel,unknown,wind(m/s),from(度・北0時計回り),burnout(分),fires:[{i,t}],lines:[{pts,t}]} */
+ function run(B,E,o){const n=B.length,wall=Array(n).fill(Infinity),full=Array(n).fill(Infinity),prev=Array(n).fill(-1),done=Array(n).fill(false),K=B.map(b=>kind(b,o));
+  const th=(o.from+180)*Math.PI/180,W=[Math.sin(th),Math.cos(th)],calm=o.wind<.5;
+  for(const f of o.fires)if(K[f.i]!=='r'&&f.t<full[f.i])wall[f.i]=full[f.i]=f.t;
+  for(;;){let a=-1;for(let i=0;i<n;i++)if(!done[i]&&full[i]<Infinity&&(a<0||full[i]<full[a]))a=i;if(a<0)break;done[a]=true;
+   for(const e of E[a]){const k=K[e.j];if(k==='r'||done[e.j])continue;
+    const cs=e.u[0]*W[0]+e.u[1]*W[1],hm=o.gust==='h',F=hm?hamada(o.wind,cs):1,dir=calm||hm?1:1.18-.18*cs;
+    const dt=(e.l1/VI[K[a]]+gapT(e.d,B[a].fl,k==='h')*dir/windR(hm?0:o.wind))/F;
+    if(dt>=o.burnout)continue;const tw=full[a]+dt,tc=tw+e.l3/VI[k]/F;if(tc>=full[e.j])continue;
+    let cut=false;const path=[B[a].c,e.p,e.q,B[e.j].c];
+    for(const l of o.lines){if(tw<l.t)continue;for(let m=0;m<l.pts.length-1&&!cut;m++)for(let z=0;z<3;z++)if(cross(path[z],path[z+1],l.pts[m],l.pts[m+1])){cut=true;break}if(cut)break}
+    if(cut)continue;wall[e.j]=tw;full[e.j]=tc;prev[e.j]=a}}
+  return{wall,full,prev,K}}
+ return{prep,routes,routeOf,centroid,run,kind,gapT,windR,inside,VI}})();
+
+/* ===== 画面 ===== */
+const $=i=>document.getElementById(i);let B=[],E=null,OUT=[];
+$('src').innerHTML=DATA.src;document.title='延焼シミュレーション（試作）'+DATA.place;
+document.querySelectorAll(DATA.note==='F'?'.kz':'.fz').forEach(e=>e.style.display='none');
+const DIR=['北','北東','東','南東','南','南西','西','北西'];
+$('wd').innerHTML=DIR.map((d,i)=>`<option value="${i*45}"${i===6?' selected':''}>${d}の風</option>`).join('');
+$('ws').innerHTML=[0,3,5,8,10,12,15].map(v=>`<option value="${v}"${v===8?' selected':''}>${v?v+' m/s':'無風'}</option>`).join('');
+const COL={wood:'#f3e7cf',r:'#b9c9d6',pre:'#f7a823',full:'#d7261e',done:'#4a4243'};
+$('leg').innerHTML=[['wood','燃え移る建物'],['r','燃え移らないとみなす建物'],['pre','着火（燃え広がり中）'],['full','火の盛り'],['done','燃え落ち']].map(([k,t])=>`<div><span class="k" style="background:${COL[k]}"></span>${t}</div>`).join('')+'<div><span class="k" style="background:#0a58ca;height:5px;vertical-align:3px"></span>延焼阻止線（数字は引いた時刻）</div>'+(DATA.note==='F'?'<div>点線：壁のない屋根（車庫など）。計算に入れない</div>':'');
+/* ----- 建物ごとの直し ----- */
+const KEY='enshou_fix_'+DATA.place,ll=b=>[+(DATA.o[0]+b.c[0]/DATA.k[0]).toFixed(7),+(DATA.o[1]+b.c[1]/DATA.k[1]).toFixed(7)];
+const fixes=()=>B.filter(b=>b.fix).map(b=>({lon:ll(b)[0],lat:ll(b)[1],fix:b.fix}));
+/* OUT：いまの範囲の外にある直し（全域版だけ） */
+const pack=()=>({type:'enshou-fix',place:DATA.place,saved:new Date().toLocaleString('sv-SE'),fixes:[...OUT,...fixes()]});
+let keepOK=true;
+function keep(){try{localStorage.setItem(KEY,JSON.stringify(pack()));keepOK=true}catch(e){keepOK=false}}
+/* 位置が1m以内の建物に当てはめる。見つからない件数を返す */
+function applyFix(d){if(!d||d.type!=='enshou-fix'||!Array.isArray(d.fixes))throw Error('このツールで保存したファイルではありません');
+ if(d.place!==DATA.place&&!(DATA.city&&String(d.place).startsWith(DATA.place)))throw Error(`別の地区（${d.place}）のファイルです`);
+ const hit=[],rest=[];let miss=0;for(const f of d.fixes){if(f.fix!=='w'&&f.fix!=='r'){miss++;continue}
+  const x=(f.lon-DATA.o[0])*DATA.k[0],y=(f.lat-DATA.o[1])*DATA.k[1];let m=null,md=1;for(const b of B){const e=Math.hypot(b.c[0]-x,b.c[1]-y);if(e<md){md=e;m=b}}
+  if(m)hit.push([m,f.fix]);else{miss++;rest.push(f)}}
+ B.forEach(b=>delete b.fix);hit.forEach(([b,v])=>b.fix=v);OUT=DATA.city?rest:[];return miss}
+let fire=null,spots=[],lines=[],hist=[],draft=null,mode='fire',T=0,R=null,R0=null,timer=null,msg='';
+const cv=$('c'),g=cv.getContext('2d');let sc=1,ox=0,oy=0;
+const opt=()=>({gust:$('gu').value,wood:$('wt').value,steel:$('st').value,unknown:$('un').value,wind:+$('ws').value,from:+$('wd').value,burnout:+$('bo').value});
+function calc(){const o=opt();R=R0=null;if(fire!==null){const f=[{i:fire,t:0},...spots];R=SIM.run(B,E,{...o,fires:f,lines});R0=lines.length?SIM.run(B,E,{...o,fires:f,lines:[]}):null}draw()}
+let base=1,zoomed=false,vw=0,vh=0,rq=0;
+const soon=()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;draw()})};
+function fit(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;const cx=(vw/2-ox)/sc,cy=(oy-vh/2)/sc;vw=r.width;vh=r.height;cv.width=vw*d;cv.height=vh*d;g.setTransform(d,0,0,d,0,0);
+ base=Math.min(vw/(DATA.w+16),vh/(DATA.h+16));if(!zoomed){sc=base;ox=(vw-DATA.w*sc)/2;oy=(vh+DATA.h*sc)/2}else{sc=Math.max(sc,base);ox=vw/2-cx*sc;oy=vh/2+cy*sc}draw()}
+/* 地図が画面の外へ出てしまわないようにする */
+const hold=()=>{ox=Math.min(vw/2,Math.max(vw/2-DATA.w*sc,ox));oy=Math.max(vh/2,Math.min(vh/2+DATA.h*sc,oy))};
+function zoomAt(f,x=vw/2,y=vh/2){const n=Math.min(base*16,sc*f);if(n<=base*1.01){zoomed=false;return fit()}const k=n/sc;ox=x-(x-ox)*k;oy=y-(y-oy)*k;sc=n;zoomed=true;hold();soon()}
+const X=x=>ox+x*sc,Y=y=>oy-y*sc;
+const count=r=>{let n=0,A=0;r.wall.forEach((w,i)=>{if(w<=T){n++;A+=B[i].A}});return[n,A]};
+function poly(p){g.beginPath();p.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.closePath()}
+function draw(){const w=cv.clientWidth,h=cv.clientHeight,bo=+$('bo').value,o=opt();g.fillStyle='#fff';g.fillRect(0,0,w,h);
+ g.save();g.beginPath();g.rect(X(0)-2,Y(DATA.h)-2,DATA.w*sc+4,DATA.h*sc+4);g.clip();
+ g.lineWidth=.8;g.strokeStyle='#b4bcc3';(DATA.road||[]).forEach(l=>{g.beginPath();l.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.stroke()});
+ g.setLineDash([3,3]);g.strokeStyle='#98a1a9';(DATA.roof||[]).forEach(p=>{poly(p);g.stroke()});g.setLineDash([9,4]);g.strokeStyle='#5f9c78';g.lineWidth=1.5;(DATA.bord||[]).forEach(p=>{poly(p);g.stroke()});g.setLineDash([]);g.restore();
+ B.forEach((b,i)=>{let c=SIM.kind(b,o)==='r'?COL.r:COL.wood;if(mode!=='fix'&&R&&R.wall[i]<=T)c=T<R.full[i]?COL.pre:T<R.full[i]+bo?COL.full:COL.done;poly(b.p);g.fillStyle=c;g.fill();g.strokeStyle='#5c5750';g.lineWidth=.6;g.stroke()});
+ B.forEach(b=>{if(b.fix){poly(b.p);g.strokeStyle='#7a1fa2';g.lineWidth=2.5;g.stroke()}});
+ (DATA.town||[]).forEach(([n,x,y])=>{g.font='bold 17px sans-serif';g.textAlign='center';g.textBaseline='middle';g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=5;g.lineJoin='round';g.strokeText(n,X(x),Y(y));g.fillStyle='#26323c';g.fillText(n,X(x),Y(y))});
+ const mark=(i,t)=>{const x=X(B[i].c[0]),y=Y(B[i].c[1]);g.beginPath();g.arc(x,y,8,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#000';g.lineWidth=2.5;g.stroke();g.fillStyle='#000';g.font='bold 11px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y+.5)};
+ if(fire!==null)mark(fire,'火');spots.forEach(s=>{if(s.t<=T)mark(s.i,'飛')});
+ const ln=(p,col)=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.strokeStyle='#fff';g.lineWidth=8;g.lineCap=g.lineJoin='round';g.stroke();g.strokeStyle=col;g.lineWidth=4.5;g.stroke()};
+ lines.forEach(l=>{ln(l.pts,T>=l.t?'#0a58ca':'#9dbbe0');const q=l.pts[0];g.font='bold 13px sans-serif';g.textAlign='left';g.strokeStyle='#fff';g.lineWidth=4;g.strokeText(l.t+'分',X(q[0])+6,Y(q[1])-8);g.fillStyle='#0a3d91';g.fillText(l.t+'分',X(q[0])+6,Y(q[1])-8)});
+ if(draft)ln(draft,'#0a58ca');
+ g.fillStyle=g.strokeStyle='#222';g.lineWidth=2;g.beginPath();const bar=[100,50,20,10,5].find(m=>m*sc<150)||5;g.moveTo(16,h-16);g.lineTo(16+bar*sc,h-16);g.stroke();g.font='12px sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText(bar+'m',16,h-22);
+ $('clock').textContent=`出火から ${Math.floor(T/60)?Math.floor(T/60)+'時間':''}${T%60}分`;$('t').value=T;
+ $('arrow').setAttribute('transform',`rotate(${o.from})`);$('arrow').style.opacity=o.wind?1:.15;$('wtxt').textContent=o.wind?`${DIR[o.from/45]}の風 ${o.wind}m/s`:'無風';
+ let rows='',near=false;
+ if(R){const[n,A]=count(R);let burn=0,dn=0,sd=0,up=0;const th=(o.from+180)*Math.PI/180,W=[Math.sin(th),Math.cos(th)],c=B[fire].c;
+  R.wall.forEach((t,i)=>{if(t>T)return;if(T<R.full[i]+bo)burn++;const b=B[i],x=b.c[0]-c[0],y=b.c[1]-c[1],p=x*W[0]+y*W[1],s=Math.abs(x*W[1]-y*W[0]);dn=Math.max(dn,p);up=Math.max(up,-p);sd=Math.max(sd,s);if(b.bb[0]<10||b.bb[1]<10||b.bb[2]>DATA.w-10||b.bb[3]>DATA.h-10)near=true});
+  rows=`<tr><td>火が着いた建物（累計）</td><td>${n}棟</td></tr><tr><td>うち燃えている</td><td>${burn}棟</td></tr><tr><td>火が着いた建物の建築面積</td><td>${Math.round(A).toLocaleString()}㎡</td></tr>`;
+  if(o.wind)rows+=`<tr><td>風下へ</td><td>${Math.round(dn)}m</td></tr><tr><td>風横へ（遠い側）</td><td>${Math.round(sd)}m</td></tr><tr><td>風上へ</td><td>${Math.round(up)}m</td></tr>`;
+  if(R0)rows+=`<tr><td>阻止線がなかった場合</td><td>${count(R0)[0]}棟</td></tr>`}
+ else rows='<tr><td>出火点を決めると表示します</td><td></td></tr>';
+ $('st2').innerHTML=rows;$('edge').hidden=!near;
+ $('hint').textContent=msg||({fire:fire===null?'出火する建物を押してください':'別の建物を押すと、出火点が変わります',line:`地図をなぞると、${T}分の時点で阻止線を引きます`,spot:`建物を押すと、${T}分の時点で飛び火を足します`,fix:'建物を押すと、木造と耐火が切り替わります（この間は火の色を隠します）'})[mode];
+ const nf=B.filter(b=>b.fix);$('fixbox').hidden=mode!=='fix';$('fixn').textContent=`直した建物：${nf.length}棟（木造へ ${nf.filter(b=>b.fix==='w').length}・耐火へ ${nf.filter(b=>b.fix==='r').length}）`+(OUT.length?`　範囲の外にも${OUT.length}棟`:'')+(keepOK?'':'　※このブラウザには自動で残せません。ファイルに保存してください');
+ document.querySelectorAll('[data-m]').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.setAttribute('aria-pressed',b.dataset.m===mode)});$('play').textContent=timer?'止める':'再生'}
+const stop=()=>{clearInterval(timer);timer=null};
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-ox)/sc,(oy-(e.clientY-r.top))/sc]};
+/* 指で押したときは、少し外れても近い建物を選ぶ（10px以内） */
+function hitB(p,touch){const b=B.find(b=>SIM.inside(p[0],p[1],b.p));if(b||!touch)return b;let m,md=10/sc;
+ for(const q of B){if(p[0]<q.bb[0]-md||p[1]<q.bb[1]-md||p[0]>q.bb[2]+md||p[1]>q.bb[3]+md)continue;
+  for(let i=0;i<q.p.length;i++){const[a,b]=q.p[i],[c,d]=q.p[(i+1)%q.p.length],x=c-a,y=d-b,t=Math.max(0,Math.min(1,((p[0]-a)*x+(p[1]-b)*y)/(x*x+y*y||1))),e=Math.hypot(p[0]-a-t*x,p[1]-b-t*y);if(e<md){md=e;m=q}}}return m}
+function tap(e){if(!E)return;const p=at(e);msg='';const b=hitB(p,e.pointerType!=='mouse');if(!b)return draw();
+ if(mode==='fix'){const old=b.fix,to=SIM.kind(b,opt())==='r'?'w':'r';
+  if(!old&&to==='r'&&(b.i===fire||spots.some(s=>s.i===b.i))){msg='出火点・飛び火にした建物は耐火に直せません';return draw()}
+  if(old){delete b.fix;if(SIM.kind(b,opt())==='r'&&(b.i===fire||spots.some(s=>s.i===b.i))){b.fix=old;msg='出火点・飛び火にした建物は耐火に戻せません';return draw()}}else b.fix=to;
+  hist.push({i:b.i,old});keep();return calc()}
+ if(SIM.kind(b,opt())==='r'){msg='この建物は「燃え移らない」とみなしています。ほかの建物を選んでください';return draw()}
+ if(mode==='fire'){fire=b.i;spots=[];lines=[];hist=[];T=0;stop()}else if(fire===null){msg='先に出火点を決めてください'}else{spots.push({i:b.i,t:T});hist.push('s')}calc()}
+const ptr=new Map();let mv=0,gp=0;
+const two=()=>{const[a,b]=[...ptr.values()];return[Math.hypot(a[0]-b[0],a[1]-b[1]),(a[0]+b[0])/2,(a[1]+b[1])/2]};
+const xy=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.onpointerdown=e=>{if(e.button>0||ptr.size>1)return;cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,xy(e));
+ if(ptr.size===2){draft=null;mv=99;gp=two();return soon()}
+ mv=0;if(mode==='line'&&E){msg='';stop();draft=[at(e)];draw()}};
+cv.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o)return;const p=xy(e),dx=p[0]-o[0],dy=p[1]-o[1];ptr.set(e.pointerId,p);
+ if(ptr.size===2){const n=two();ox+=n[1]-gp[1];oy+=n[2]-gp[2];if(gp[0]>0)zoomAt(n[0]/gp[0],n[1],n[2]);gp=n;return}
+ if(draft){const w=at(e),q=draft[draft.length-1];if(Math.hypot(w[0]-q[0],w[1]-q[1])*sc>3){draft.push(w);soon()}return}
+ mv+=Math.abs(dx)+Math.abs(dy);if(mv>(e.pointerType==='mouse'?5:10)&&mode!=='line'&&zoomed){ox+=dx;oy+=dy;hold();soon()}};
+cv.onpointerup=e=>{if(!ptr.delete(e.pointerId))return;if(draft){if(draft.length>1){lines.push({pts:draft,t:T});hist.push('l')}draft=null;return calc()}
+ if(!ptr.size&&mode!=='line'&&mv<=(e.pointerType==='mouse'?5:10))tap(e)};
+cv.onpointercancel=e=>{ptr.delete(e.pointerId);draft=null;draw()};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),...xy(e))},{passive:false});
+$('mi').onclick=()=>zoomAt(1.6);$('mo').onclick=()=>zoomAt(1/1.6);$('ma').onclick=()=>{zoomed=false;fit()};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;msg='';draw()});
+$('undo').onclick=()=>{const k=hist.pop();if(k==='l')lines.pop();if(k==='s')spots.pop();if(k&&k.i!==undefined){const b=B[k.i];if(k.old)b.fix=k.old;else delete b.fix;keep();return refresh()}calc()};
+$('clear').onclick=()=>{lines=[];spots=[];hist=[];calc()};
+const say=t=>{msg=t;draw()};
+const APPLE=/iPhone|iPad/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+$('fsave').onclick=async()=>{const n=`建物の直し_${DATA.place.replace(/[\s・]/g,'')}_${pack().saved.slice(0,10)}.json`,f=new File([JSON.stringify(pack(),null,1)],n,{type:'application/json'});
+ if(APPLE&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});say('書き出しました')}catch(e){say(e.name==='AbortError'?'保存をやめました':'保存できませんでした')}return}
+ const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);say('ダウンロードのフォルダに保存しました')};
+$('fload').onclick=()=>$('ffile').click();
+$('ffile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let t;try{const miss=applyFix(JSON.parse(await f.text()));t=`${B.filter(b=>b.fix).length}棟の直しを読み込みました`+(miss&&DATA.city?`（ほかに、この範囲の外の${miss}棟）`:miss?`（${miss}件は合う建物が見つかりません）`:'')}catch(x){return say('読み込めませんでした：'+(x instanceof SyntaxError?'ファイルの中身が壊れています':x.message))}hist=hist.filter(k=>k.i===undefined);keep();refresh();say(t)};
+const CLR=DATA.city?'この範囲の直しを消す':'直しを全部消す';$('fclr').textContent=CLR;let sure=0;$('fclr').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();$('fclr').textContent='もう一度押すと消えます';setTimeout(()=>$('fclr').textContent=CLR,4000);return}sure=0;$('fclr').textContent=CLR;B.forEach(b=>delete b.fix);hist=hist.filter(k=>k.i===undefined);keep();refresh();say(DATA.city?'この範囲の直しを消しました':'直しを全部消しました')};
+$('t').oninput=e=>{T=+e.target.value;draw()};$('b10').onclick=()=>{T=Math.min(360,T+10);draw()};$('zero').onclick=()=>{stop();T=0;draw()};
+$('play').onclick=()=>{if(timer)stop();else{if(fire===null){msg='先に出火点を決めてください';return draw()}timer=setInterval(()=>{if(T>=360)stop();else T++;draw()},150)}draw()};
+function refresh(){msg='';const o=opt();if(fire!==null&&SIM.kind(B[fire],o)==='r'){fire=null;stop();T=0;spots=[];lines=[];hist=[]}spots=spots.filter(s=>SIM.kind(B[s.i],o)!=='r');calc()}
+['wd','ws','gu','bo','wt','st','un'].forEach(i=>$(i).onchange=refresh);
+/* ----- 範囲の読み込み ----- */
+let job=0;
+function loadArea(a){const all=[...OUT,...fixes()];stop();Object.assign(DATA,a);B=SIM.prep(DATA.b);E=null;fire=null;spots=[];lines=[];hist=[];draft=null;zoomed=false;R=R0=null;T=0;mode='fire';
+ $('place').textContent=`${DATA.place}${DATA.near?' '+DATA.near+'のあたり':''}（約${DATA.w}m×${DATA.h}m・${B.length}棟）`;
+ if(DATA.city)applyFix({type:'enshou-fix',place:DATA.place,fixes:all});
+ const me=++job,e=B.map(()=>[]);let i=0;fit();
+ (function step(){if(me!==job)return;const t=performance.now();while(i<B.length&&performance.now()-t<60)SIM.routeOf(B,e,B[i++]);
+  if(i<B.length){msg=`建物どうしの距離を計算しています… ${Math.floor(i/B.length*100)}%`;$('hint').textContent=msg;setTimeout(step,0)}else{E=e;msg='';draw()}})()}
+new ResizeObserver(fit).observe($('map'));
+if(!DATA.city){B=SIM.prep(DATA.b);try{const v=localStorage.getItem(KEY);if(v)applyFix(JSON.parse(v))}catch(e){}
+ const f=B.filter(b=>b.fix).map(b=>[b.i,b.fix]);loadArea({});f.forEach(([i,v])=>B[i].fix=v);draw()}
+else startCity();
+
+/* ===== 全域版：範囲を選ぶ画面 ===== */
+async function startCity(){
+ $('city').hidden=false;$('re').hidden=false;$('cplace').textContent=DATA.place+'全域';$('cn').textContent='地図を読み込んでいます…';
+ try{const v=localStorage.getItem(KEY);if(v){const d=JSON.parse(v);if(d&&d.type==='enshou-fix'&&Array.isArray(d.fixes))OUT=d.fixes}}catch(e){}
+ let bin;try{const raw=Uint8Array.from(atob(DATA.z),c=>c.charCodeAt(0));bin=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());DATA.z=null}
+ catch(e){$('cn').textContent='地図を開けませんでした。ブラウザが古い可能性があります。新しい Edge・Chrome・Safari で開いてください。';return}
+ /* 詰めた座標を戻す */
+ let at=0;const num=()=>{let v=0,m=1,b;do{b=bin[at++];v+=(b&127)*m;m*=128}while(b>127);return v},zz=()=>{const v=num();return v%2?-(v+1)/2:v/2};
+ const read=()=>{const n=num(),off=new Uint32Array(n+1),tag=new Uint8Array(n),P=[];let px=0,py=0;for(let i=0;i<n;i++){const h=num(),c=Math.floor(h/4);tag[i]=h%4;let x=px,y=py;for(let k=0;k<c;k++){x+=zz();y+=zz();P.push(x,y);if(!k){px=x;py=y}}off[i+1]=P.length}return{n,off,tag,P:Int32Array.from(P)}};
+ const bl=read(),rd=read(),tw=read(),U=DATA.u,K0=[111320*Math.cos(34.85*Math.PI/180)*1.00168*U,110940*U];
+ /* 250mの升ごとに番号を持つ。長い線は通る升すべてに入れる */
+ const GS=250,grid=S=>{const G=new Map();for(let i=0;i<S.n;i++){let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let k=S.off[i];k<S.off[i+1];k+=2){const x=S.P[k]*K0[0],y=S.P[k+1]*K0[1];a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}
+   for(let u=Math.floor(a/GS);u<=Math.floor(c/GS);u++)for(let v=Math.floor(b/GS);v<=Math.floor(d/GS);v++){const q=u*1000+v;let l=G.get(q);if(!l)G.set(q,l=[]);l.push(i)}}return G};
+ const gb=grid(bl),gr=grid(rd),pick=(G,a,b,c,d)=>{const s=new Set();for(let u=Math.floor(a/GS);u<=Math.floor(c/GS);u++)for(let v=Math.floor(b/GS);v<=Math.floor(d/GS);v++)for(const i of G.get(u*1000+v)||[])s.add(i);return[...s]};
+ const cv=$('cc'),g=cv.getContext('2d'),names=DATA.names.map(([n,x,y,a])=>({n,x:x*K0[0],y:y*K0[1],a}));
+ let busy=0,W=0,H=0,s=.05,cx=0,cy=0,sel=null,raf=0,first=true;
+ const xs=[],ys=[];for(let k=0;k<tw.P.length;k+=2){xs.push(tw.P[k]*K0[0]);ys.push(tw.P[k+1]*K0[1])}
+ const lim=xs.reduce((m,x,i)=>[Math.min(m[0],x),Math.min(m[1],ys[i]),Math.max(m[2],x),Math.max(m[3],ys[i])],[1/0,1/0,-1/0,-1/0]);
+ const X=x=>W/2+(x-cx)*s,Y=y=>H/2-(y-cy)*s;
+ const path=(S,i)=>{for(let k=S.off[i];k<S.off[i+1];k+=2)k===S.off[i]?g.moveTo(X(S.P[k]*K0[0]),Y(S.P[k+1]*K0[1])):g.lineTo(X(S.P[k]*K0[0]),Y(S.P[k+1]*K0[1]))};
+ const COL=['#e3c48a','#7fa0ba'];
+ function paint(){raf=0;g.fillStyle='#fff';g.fillRect(0,0,W,H);const v=[cx-W/2/s,cy-H/2/s,cx+W/2/s,cy+H/2/s];
+  if(s<.35){for(const t of[0,1]){g.fillStyle=COL[t];const z=Math.max(1,s*9);const st=performance.now()<busy?5:1;for(let i=0;i<bl.n;i+=st)if(bl.tag[i]===t){const x=X(bl.P[bl.off[i]]*K0[0]),y=Y(bl.P[bl.off[i]+1]*K0[1]);if(x>-3&&y>-3&&x<W&&y<H)g.fillRect(x,y,z,z)}}}
+  else{g.beginPath();for(const i of pick(gr,...v))path(rd,i);g.strokeStyle='#c3cad0';g.lineWidth=.7;g.stroke();
+   const L=pick(gb,...v);for(const t of[0,1]){g.beginPath();for(const i of L)if(bl.tag[i]===t){path(bl,i);g.closePath()}g.fillStyle=COL[t];g.fill();if(s>.9){g.strokeStyle='#6b645a';g.lineWidth=.5;g.stroke()}}}
+  g.beginPath();for(let i=0;i<tw.n;i++){path(tw,i);g.closePath()}g.strokeStyle='#5f9c78';g.lineWidth=s<.12?.6:1.2;g.stroke();
+  /* 町名は大きい町から、重ならないものだけ */
+  const used=[];g.font='bold 13px sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+  for(const n of [...names].sort((a,b)=>b.a-a.a)){const x=X(n.x),y=Y(n.y),w=n.n.length*13/2+3;if(x<0||y<0||x>W||y>H||used.some(u=>Math.abs(u[0]-x)<u[2]+w&&Math.abs(u[1]-y)<17))continue;used.push([x,y,w]);g.strokeStyle='rgba(255,255,255,.92)';g.lineWidth=4;g.strokeText(n.n,x,y);g.fillStyle='#26323c';g.fillText(n.n,x,y)}
+  if(sel){const z=+$('sz').value;g.fillStyle='rgba(28,93,153,.14)';g.strokeStyle='#1c5d99';g.lineWidth=3;const q=[X(sel[0]-z/2),Y(sel[1]+z/2),z*s,z*s];g.fillRect(...q);g.strokeRect(...q)}
+  const bar=[5000,2000,1000,500,200,100,50].find(m=>m*s<160)||50;g.strokeStyle=g.fillStyle='#222';g.lineWidth=2;g.beginPath();g.moveTo(16,H-16);g.lineTo(16+bar*s,H-16);g.stroke();g.font='12px sans-serif';g.textAlign='left';g.fillText(bar>=1000?bar/1000+'km':bar+'m',16,H-26)}
+ let tm=0;const ask=m=>{if(m&&s<.35){busy=performance.now()+150;clearTimeout(tm);tm=setTimeout(()=>ask(),180)}if(!raf)raf=requestAnimationFrame(paint)};
+ new ResizeObserver(()=>{const r=$('cmap').getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);if(first){first=false;s=Math.min(W/(lim[2]-lim[0]),H/(lim[3]-lim[1]))*.96;cx=(lim[0]+lim[2])/2;cy=(lim[1]+lim[3])/2}paint()}).observe($('cmap'));
+ const zoom=(f,x=W/2,y=H/2)=>{const wx=cx+(x-W/2)/s,wy=cy-(y-H/2)/s;s=Math.max(.02,Math.min(4,s*f));cx=wx-(x-W/2)/s;cy=wy+(y-H/2)/s;ask(1)};
+ /* 範囲の中の建物（中心が範囲に入るもの）を、その範囲の座標（m）で取り出す */
+ function cut(){const z=+$('sz').value,lon=DATA.base[0]+(sel[0]-z/2)/K0[0]*U,lat=DATA.base[1]+(sel[1]-z/2)/K0[1]*U,kx=111320*Math.cos((lat+z/2/110940)*Math.PI/180)*1.00168,ky=110940;
+  const pt=(S,i)=>{const o=[];for(let k=S.off[i];k<S.off[i+1];k+=2)o.push([Math.round((DATA.base[0]+S.P[k]*U-lon)*kx*100)/100,Math.round((DATA.base[1]+S.P[k+1]*U-lat)*ky*100)/100]);return o};
+  const box=[sel[0]-z/2-60,sel[1]-z/2-60,sel[0]+z/2+60,sel[1]+z/2+60],b=[],roof=[];
+  for(const i of pick(gb,...box)){const p=pt(bl,i),c=SIM.centroid(p).c;if(c[0]<0||c[1]<0||c[0]>z||c[1]>z)continue;if(bl.tag[i]===2)roof.push(p);else b.push({p,s:bl.tag[i]?'K':'F',h:0})}
+  const inb=(q,m)=>q[0]>m&&q[1]>m&&q[0]<z-m&&q[1]<z-m,rel=n=>[n.n,(n.x-sel[0])+z/2,(n.y-sel[1])+z/2];
+  const bord=[];for(let i=0;i<tw.n;i++)bord.push(pt(tw,i));
+  const own=names.length?bord.findIndex(p=>SIM.inside(z/2,z/2,p)):-1;let near='';if(own>=0){const n=names.find(n=>{const[,x,y]=rel(n);return SIM.inside(x,y,bord[own])});if(n)near=n.n}
+  return{b,roof,road:pick(gr,...box).map(i=>pt(rd,i)),bord,town:names.map(rel).filter(t=>inb([t[1],t[2]],15)),w:z,h:z,o:[lon,lat],k:[kx,ky],near}}
+ let area=null;
+ function info(){area=null;if(!sel){$('cn').textContent='場所を決めると、建物の数を表示します。';$('go').disabled=true;return}
+  area=cut();const f=area.b.filter(b=>b.s==='F').length;$('cn').textContent=f?`${area.near?area.near+'のあたり　':''}建物 ${area.b.length}棟（燃える側 ${f}棟）`:'この範囲には、燃える側の建物がありません。';$('go').disabled=!f}
+ const choose=(x,y)=>{sel=[x,y];info();ask()};
+ /* 動かす・つまんで拡大・押して選ぶ */
+ const pts=new Map();let moved=0,gap=0;
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.offsetX,e.offsetY]);if(pts.size===1)moved=0;else{moved=99;const[a,b]=[...pts.values()];gap=Math.hypot(a[0]-b[0],a[1]-b[1])}cv.classList.add('d')};
+ cv.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.offsetX-p[0],dy=e.offsetY-p[1];moved+=Math.abs(dx)+Math.abs(dy);pts.set(e.pointerId,[e.offsetX,e.offsetY]);
+  if(pts.size===1){if(moved>(e.pointerType==='mouse'?5:10)){cx-=dx/s;cy+=dy/s;ask(1)}}else{const[a,b]=[...pts.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>0)zoom(n/gap,(a[0]+b[0])/2,(a[1]+b[1])/2);gap=n}};
+ const up=e=>{const had=pts.delete(e.pointerId);if(!pts.size)cv.classList.remove('d');if(had&&e.type==='pointerup'&&!pts.size&&moved<=(e.pointerType==='mouse'?5:10))choose(cx+(e.offsetX-W/2)/s,cy-(e.offsetY-H/2)/s)};
+ cv.onpointerup=cv.onpointercancel=up;
+ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)},{passive:false});
+ $('zi').onclick=()=>zoom(1.6);$('zo').onclick=()=>zoom(1/1.6);$('sz').onchange=()=>{info();ask()};
+ $('ql').innerHTML=[...new Set(names.map(n=>n.n))].map(n=>`<option value="${n}">`).join('');
+ if(innerWidth<800)$('sz').value='300';
+ $('q').oninput=()=>{if(names.some(n=>n.n===$('q').value.trim()))$('q').onchange()};
+ $('q').onchange=()=>{const q=$('q').value.trim();$('qm').textContent='';if(!q)return;const L=names.filter(n=>n.n===q),M=L.length?L:names.filter(n=>n.n.includes(q));if(!M.length){$('qm').textContent=`「${q}」は見つかりません。`;return}
+  const n=M[0];if(!L.length)$('qm').textContent=M.length>1?`${M.map(m=>m.n).slice(0,8).join('、')} が見つかりました。${n.n}を表示しています。`:`${n.n}を表示しています。`;cx=n.x;cy=n.y;s=Math.max(s,.8);choose(n.x,n.y)};
+ $('go').onclick=()=>{if(!area)return;$('city').hidden=true;$('back').hidden=false;scrollTo(0,0);loadArea(area)};
+ $('back').onclick=()=>{$('city').hidden=true;fit()};
+ $('re').onclick=()=>{stop();draw();$('city').hidden=false;info();ask()};
+ window.CITY={bl,rd,tw,names,choose,cut,view:()=>({s,cx,cy,sel})};info();ask()}
+}
+/* ===== アプリ：地図データの出し入れ ===== */
+(()=>{const $=i=>document.getElementById(i),DB='enshou_app';let on=false;
+ const db=()=>new Promise((ok,ng)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+ const kv=async(m,f)=>{const d=await db();try{return await new Promise((ok,ng)=>{const t=d.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>ng(t.error)})}finally{d.close()}};
+ const show=(t,back)=>{$('ld').hidden=false;$('ls').textContent=t;$('lf').hidden=false;$('lb').hidden=!back};
+ const go=d=>{on=true;$('ld').hidden=true;start(d)};
+ $('li').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('ls').textContent='読み込んでいます…';let d;
+  try{d=JSON.parse(await f.text());if(!d||d.app!=='enshou_city'||!d.city||typeof d.z!=='string'||!Array.isArray(d.names)||!Array.isArray(d.base))throw 0}catch(x){return show('このファイルは地図データではありません。',on)}
+  try{await kv('readwrite',s=>s.put(d,'map'))}catch(x){if(!on){go(d);alert('この端末に保存できませんでした。今回だけ使えます。閉じると、地図データを選び直す必要があります。');return}return show('この端末に保存できませんでした。空き容量を確かめてください。',true)}
+  try{navigator.storage.persist().catch(()=>{})}catch(x){}
+  if(on)location.reload();else go(d)};
+ $('lb').onclick=()=>$('ld').hidden=true;
+ $('dx').onclick=()=>show('新しい地図データを選ぶと、いまのデータと入れ替わります。建物の直しは残ります。',true);
+ $('dd').onclick=async()=>{if(!confirm('この端末から地図データを消しますか？（もとのファイルと、建物の直しは残ります）'))return;try{await kv('readwrite',s=>s.delete('map'));location.reload()}catch(x){alert('消せませんでした。')}};
+ kv('readonly',s=>s.get('map')).then(d=>d?go(d):show('はじめに、地図データを入れます。')).catch(()=>show('はじめに、地図データを入れます。'));
+ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+</script></body></html>
