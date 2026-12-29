@@ -34,7 +34,7 @@ details{margin-top:8px;font-size:13px}summary{cursor:pointer;font-weight:700}
 [hidden]{display:none!important}
 #city{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 340px}
 #cmap{position:relative;overflow:hidden;min-height:0}#cc{cursor:grab}#cc.d{cursor:grabbing}
-#mz{position:absolute;right:12px;top:112px;display:flex;flex-direction:column;gap:6px}#mz button{width:44px;height:44px;font-size:20px;padding:0}#mz #ma{font-size:13px}
+#mz{position:absolute;right:12px;top:140px;display:flex;flex-direction:column;gap:6px}#mz button{width:44px;height:44px;font-size:20px;padding:0}#mz #ma{font-size:13px}
 #zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}#zoom button{width:44px;height:44px;font-size:20px;padding:0}
 #city input[type=text]{font:inherit;width:100%;min-height:40px;border:1px solid #aab3bb;border-radius:6px;padding:5px 10px}
 #go{width:100%;min-height:46px;font-weight:700;background:var(--go);color:#fff;border-color:var(--go)}#go:disabled{opacity:.45;cursor:default}
@@ -75,7 +75,7 @@ details{margin-top:8px;font-size:13px}summary{cursor:pointer;font-weight:700}
 <h2>この時点の状況</h2><table id="st2"></table><p id="edge" class="warn" hidden>火が範囲の端に近づきました。この先は外の建物がないため、実際より小さく出ます。</p>
 <h2>条件</h2>
 <label>風向<select id="wd"></select></label><label>風速<select id="ws"></select></label>
-<label>風の効き方<select id="gu"><option value="t" selected>弱め（東消系）</option><option value="h">強め（浜田式なみ）</option></select></label>
+<label>風の効き方<select id="gu"><option value="h" selected>強め（浜田式なみ）</option><option value="t">弱め（風の差はわずか）</option></select></label>
 <label>燃え落ちるまで<select id="bo"><option value="40">40分</option><option value="60" selected>60分</option><option value="90">90分</option></select></label>
 <label>木造の種類<select id="wt"><option value="b" selected>防火木造とみなす</option><option value="h">裸木造とみなす</option></select></label>
 <label class="kz">鉄骨・軽量鉄骨<select id="st"><option value="b" selected>燃え移る（安全側）</option><option value="r">燃え移らない</option></select></label>
@@ -84,7 +84,7 @@ details{margin-top:8px;font-size:13px}summary{cursor:pointer;font-weight:700}
 <h2>色</h2><div id="leg" class="s"></div>
 <details><summary>計算のしかたと限界</summary>
 <p>建物の中心→外壁→隣の外壁→隣の中心の順に燃え進む時間を足し、いちばん早い経路で広がります（消防研究センターが公表した手順に沿う）。</p>
-<p>・建物の中：裸木造 0.87m/分、防火木造 0.71m/分（東京消防庁 1989年の解説）<br>・隣の壁への着火時間：1階建 1.677e<sup>0.510d</sup>・1.957e<sup>0.510d</sup>分、2階建 1.523e<sup>0.363d</sup>・1.778e<sup>0.363d</sup>分（前が裸木造、後が防火造。dは隣棟間隔m。糸井川 1997年）<br>・風上は1.36倍、風横は1.18倍の時間（同）。間の角度はなめらかにつないだ<br>・風速：着火時間を（0.048×風速＋0.822）で割る（1997年の式として紹介されている係数。原典は未確認）<br>・「強め」を選ぶと、上の風の補正の代わりに浜田式の係数（風下 1＋0.1v＋0.007v²、風横 1＋0.005v²、風上 1＋0.002v²。藤田 1975年による）で、建物の中も含めて速くする</p>
+<p>・建物の中：裸木造 0.87m/分、防火木造 0.71m/分（東京消防庁 1989年の解説）<br>・隣の壁への着火時間：1階建 1.677e<sup>0.510d</sup>・1.957e<sup>0.510d</sup>分、2階建 1.523e<sup>0.363d</sup>・1.778e<sup>0.363d</sup>分（前が裸木造、後が防火造。dは隣棟間隔m。糸井川 1997年）<br>・風上は1.36倍、風横は1.18倍の時間（同）。間の角度はなめらかにつないだ<br>・風速：着火時間を（0.048×風速＋0.822）で割る（1997年の式として紹介されている係数。原典は未確認）<br>・標準の「強め」では、上の風の補正（風上・風横と風速）の代わりに浜田式の係数（風下 1＋0.1v＋0.007v²、風横 1＋0.005v²、風上 1＋0.002v²。藤田 1975年による）で、建物の中も含めて速くする（建物の中にも掛けるのは、こちらで決めた仮定）<br>・「弱め」は上の補正だけを使う。隣へ燃え移る時間にしか風が効かないので、風向・風速による差はわずか</p>
 <p><b>別々の資料の式を組み合わせた、この試作だけの計算です。</b>東京消防庁や消防研究センターのソフトと同じ結果にはなりません。</p>
 <p>入れていないもの：飛び火の自動計算、地形、放水による冷却、開口部、塀・樹木・車、倒壊、耐火建物の中の延焼。阻止線は「引いた時刻から、そこを越える延焼が完全に止まる」と仮定しています。</p></details>
 <p class="s">出典：<span id="src"></span></p>
@@ -145,7 +145,7 @@ const $=i=>document.getElementById(i);let B=[],E=null,OUT=[];
 $('src').innerHTML=DATA.src;document.title='延焼シミュレーション（試作）'+DATA.place;
 document.querySelectorAll(DATA.note==='F'?'.kz':'.fz').forEach(e=>e.style.display='none');
 const DIR=['北','北東','東','南東','南','南西','西','北西'];
-$('wd').innerHTML=DIR.map((d,i)=>`<option value="${i*45}"${i===6?' selected':''}>${d}の風</option>`).join('');
+$('wd').innerHTML=DIR.map((d,i)=>`<option value="${i*45}"${i===6?' selected':''}>${d}の風（${DIR[(i+4)%8]}へ）</option>`).join('');
 $('ws').innerHTML=[0,3,5,8,10,12,15].map(v=>`<option value="${v}"${v===8?' selected':''}>${v?v+' m/s':'無風'}</option>`).join('');
 const COL={wood:'#f3e7cf',r:'#b9c9d6',pre:'#f7a823',full:'#d7261e',done:'#4a4243'};
 $('leg').innerHTML=[['wood','燃え移る建物'],['r','燃え移らないとみなす建物'],['pre','着火（燃え広がり中）'],['full','火の盛り'],['done','燃え落ち']].map(([k,t])=>`<div><span class="k" style="background:${COL[k]}"></span>${t}</div>`).join('')+'<div><span class="k" style="background:#0a58ca;height:5px;vertical-align:3px"></span>延焼阻止線（数字は引いた時刻）</div>'+(DATA.note==='F'?'<div>点線：壁のない屋根（車庫など）。計算に入れない</div>':'');
@@ -191,7 +191,7 @@ function draw(){const w=cv.clientWidth,h=cv.clientHeight,bo=+$('bo').value,o=opt
  if(draft)ln(draft,'#0a58ca');
  g.fillStyle=g.strokeStyle='#222';g.lineWidth=2;g.beginPath();const bar=[100,50,20,10,5].find(m=>m*sc<150)||5;g.moveTo(16,h-16);g.lineTo(16+bar*sc,h-16);g.stroke();g.font='12px sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText(bar+'m',16,h-22);
  $('clock').textContent=`出火から ${Math.floor(T/60)?Math.floor(T/60)+'時間':''}${T%60}分`;$('t').value=T;
- $('arrow').setAttribute('transform',`rotate(${o.from})`);$('arrow').style.opacity=o.wind?1:.15;$('wtxt').textContent=o.wind?`${DIR[o.from/45]}の風 ${o.wind}m/s`:'無風';
+ $('arrow').setAttribute('transform',`rotate(${o.from})`);$('arrow').style.opacity=o.wind?1:.15;$('wtxt').textContent=o.wind?`${DIR[o.from/45]}の風 ${DIR[(o.from/45+4)%8]}へ ${o.wind}m/s`:'無風';
  let rows='',near=false;
  if(R){const[n,A]=count(R);let burn=0,dn=0,sd=0,up=0;const th=(o.from+180)*Math.PI/180,W=[Math.sin(th),Math.cos(th)],c=B[fire].c;
   R.wall.forEach((t,i)=>{if(t>T)return;if(T<R.full[i]+bo)burn++;const b=B[i],x=b.c[0]-c[0],y=b.c[1]-c[1],p=x*W[0]+y*W[1],s=Math.abs(x*W[1]-y*W[0]);dn=Math.max(dn,p);up=Math.max(up,-p);sd=Math.max(sd,s);if(b.bb[0]<10||b.bb[1]<10||b.bb[2]>DATA.w-10||b.bb[3]>DATA.h-10)near=true});
